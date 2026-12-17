@@ -2,14 +2,13 @@ const dotenv = require('dotenv');
 const path = require('path');
 const { WebpackManifestPlugin } = require('webpack-manifest-plugin');
 const WebpackNotifierPlugin = require('webpack-notifier');
-const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const RemoveEmptyScripts = require('webpack-remove-empty-scripts');
-const CssMinimizerWebpackPlugin = require('css-minimizer-webpack-plugin');
 const autoprefixer = require('autoprefixer');
-const { getIfUtils, removeEmpty } = require('webpack-config-utils');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
-const { ifProduction, ifDevelopment } = getIfUtils(process.env.NODE_ENV);
+
+const isProduction = process.env.NODE_ENV === 'production';
+const ifProduction = (prodValue, devValue) => (isProduction ? prodValue : devValue);
+
 dotenv.config();
 
 module.exports = {
@@ -28,7 +27,8 @@ module.exports = {
   output: {
     filename: '[name].[contenthash].js',
     path: path.resolve(__dirname, 'dist'),
-    publicPath: ''
+    publicPath: '',
+    clean: true,
   },
   /**
    * Define external dependencies here
@@ -46,7 +46,7 @@ module.exports = {
           {
             loader: 'css-loader',
             options: {
-              importLoaders: 3, // 0 => no loaders (default); 1 => postcss-loader; 2 => sass-loader
+              importLoaders: 2, // 0 => no loaders (default); 1 => postcss-loader; 2 => sass-loader
             },
           },
           {
@@ -61,7 +61,6 @@ module.exports = {
             loader: 'sass-loader',
             options: {},
           },
-          'import-glob-loader',
         ],
       },
       {
@@ -74,16 +73,11 @@ module.exports = {
   resolve: {
     extensions: ['.tsx', '.ts', '.js'],
   },
-  plugins: removeEmpty([
+  plugins: [
     /**
      * Fix CSS entry chunks generating js file
      */
     new RemoveEmptyScripts(),
-
-    /**
-     * Clean dist folder
-     */
-    new CleanWebpackPlugin(),
     /**
      * Output CSS files
      */
@@ -120,30 +114,13 @@ module.exports = {
     new WebpackNotifierPlugin({ alwaysNotify: true, skipFirstNotification: true }),
 
     /**
-     * Minimize CSS assets
-     */
-    ifProduction(
-      new CssMinimizerWebpackPlugin({
-        minimizerOptions: {
-          preset: [
-            'default',
-            {
-              discardComments: { removeAll: true },
-            },
-          ],
-        },
-      }),
-    ),
-    /**
      * HTML used by webpack dev server
      */
-    ifDevelopment(
-      new HtmlWebpackPlugin({
-        template: './source/js/template.html.ejs',
-        env: process.env
-      })
-    ),
-  ]).filter(Boolean),
+    !isProduction && new (require('html-webpack-plugin'))({
+      template: './source/js/template.html.ejs',
+      env: process.env
+    }),
+  ].filter(Boolean),
   devtool: 'source-map',
   stats: { children: false },
 };
